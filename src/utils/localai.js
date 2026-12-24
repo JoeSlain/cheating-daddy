@@ -558,7 +558,7 @@ async function sendLocalImage(base64Data, prompt) {
         return { success: false, error: 'No active local session' };
     }
 
-    if (requestProvider?.answer) {
+    if (requestProvider?.answer || requestProvider?.textOnly) {
         const error = 'Screenshots require a vision API or a local vision model.';
         sendToRenderer('update-status', error);
         return { success: false, error };

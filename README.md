@@ -14,6 +14,10 @@ Choose **Subscriptions, custom provider or local AI**, expand **Language model**
 
 The CLI must be available on PATH. Local Whisper downloads on first use. Each request sends the prompt, recent conversation and transcribed speech to the selected CLI. Replies appear when complete. CLI settings, retention, plan limits and possible overage charges apply. Screenshots require a vision-capable API or local model.
 
+### Use Cerebras
+
+Under **Subscriptions, custom provider or local AI → Language model**, choose **Cerebras API**. Enter a session key and select a model or type its ID. The default is `gpt-oss-120b`. Whisper runs locally. Prompts and transcripts go to Cerebras for streaming text replies. Screenshots are disabled in this mode.
+
 ### Use a custom API
 
 1. Choose **Subscriptions, custom provider or local AI** and expand **Language model**.

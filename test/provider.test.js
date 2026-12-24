@@ -42,3 +42,17 @@ test('custom session streams text and sends images without llama.cpp', async t =
     ai.closeLocalSession();
     assert.equal((await ai.sendLocalText('closed')).success, false);
 });
+
+test('Cerebras pins its endpoint, requires a key and streams text only', async t => {
+    assert.throws(() => createProvider({ cerebras: true, model: 'gpt-oss-120b' }), /key required/);
+    const key = require('node:crypto').randomUUID();
+    const request = createProvider({ cerebras: true, baseUrl: 'https://example.org', model: 'gpt-oss-120b', key });
+    assert.equal(request.textOnly, true);
+    t.mock.method(globalThis, 'fetch', (url, options) => {
+        assert.equal(url.href, 'https://api.cerebras.ai/v1/chat/completions');
+        assert.equal(options.redirect, 'error');
+        assert.equal(options.headers.Authorization, 'Bearer ' + key);
+        assert.deepEqual(JSON.parse(options.body), { model: 'gpt-oss-120b', messages: [], stream: true });
+    });
+    await request([]);
+});

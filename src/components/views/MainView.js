@@ -1020,6 +1020,13 @@ export class MainView extends LitElement {
         }
 
         if (this._mode === 'local' && this._external) {
+            if (this._external === 'cerebras') {
+                const form = this.shadowRoot.querySelector('#cerebras');
+                if (!form.checkValidity()) form.closest('details').open = true;
+                if (!form.reportValidity()) return;
+                this.onStart({ cerebras: true, ...Object.fromEntries(new FormData(form)) });
+                return;
+            }
             if (this._external !== 'api') {
                 this.onStart({ subscription: this._external });
                 return;
@@ -1263,9 +1270,25 @@ export class MainView extends LitElement {
                             <option value="chatgpt">ChatGPT via Codex</option>
                             <option value="claude">Claude via Claude Code</option>
                             <option value="gemini">Gemini via Antigravity</option>
+                            <option value="cerebras">Cerebras API</option>
                             <option value="api">OpenAI-compatible API</option>
                         </select>
-                        ${this._external && this._external !== 'api' ? html`
+                        ${this._external === 'cerebras' ? html`
+                            <form id="cerebras" autocomplete="off" @submit=${e => e.preventDefault()}>
+                                <label class="form-label">Cerebras model
+                                    <input required name="model" list="cerebras-models" value="gpt-oss-120b">
+                                </label>
+                                <datalist id="cerebras-models">
+                                    <option value="gpt-oss-120b"></option>
+                                    <option value="inkling-2-small"></option>
+                                    <option value="qwen-3.8-27b"></option>
+                                </datalist>
+                                <label class="form-label">Cerebras API key (session only)
+                                    <input required type="password" name="key" autocomplete="off">
+                                </label>
+                                <div class="form-hint">Prompts and local Whisper transcripts go to Cerebras. Text only. API rates apply.</div>
+                            </form>
+                        ` : this._external && this._external !== 'api' ? html`
                             <div class="form-hint">Uses your signed-in CLI. Prompts and speech transcripts go to the provider.
                                 Plan limits apply. Screenshots are unavailable.</div>
                         ` : this._external === 'api' ? html`
