@@ -1,3 +1,13 @@
+## Fork setup
+
+No Cheating Daddy account is required. Build this branch from source using the commands below. Upstream downloads do not include these changes.
+
+1. Choose **Custom provider or local AI** and expand **Language model**.
+2. Enable **Use an OpenAI-compatible provider**. Enter the API base URL including any version prefix, the exact model ID and an optional bearer key. The app appends `/chat/completions`. Settings for this form are temporary.
+3. Choose a Whisper model and start. Whisper runs locally and downloads on first use. The provider receives transcripts, conversation context and any submitted screenshots. Screenshots require a vision model.
+
+Use HTTPS or a loopback URL such as `http://localhost:11434/v1`. Providers with a different protocol require a compatible gateway supporting streaming Chat Completions.
+
 <img width="1299" height="424" alt="cd (1)" src="https://github.com/user-attachments/assets/b25fff4d-043d-4f38-9985-f832ae0d0f6e" />
 
 ## Recall.ai - API for desktop recording
@@ -68,7 +78,7 @@ It works with Zoom, Google Meet, Microsoft Teams and any other app that plays au
 - **Personalized answers:** add your resume, the job description, company info or any other context.
 - **Profiles:** interview, sales call, business meeting, presentation and negotiation.
 - **Keyboard-first:** move, hide and control everything with shortcuts.
-- **Run it your way:** fully [local with no API key](https://cheatingdaddy.com/help/local-mode), free with your own Gemini or Groq API key, or Cheating Daddy Cloud with no setup.
+- **Run it your way:** fully [local with no API key](https://cheatingdaddy.com/help/local-mode), free with your own Gemini or Groq API key, or an OpenAI-compatible provider.
 
 ## How it compares
 
@@ -82,20 +92,10 @@ It works with Zoom, Google Meet, Microsoft Teams and any other app that plays au
 
 Looking for a free, open-source **[Cluely alternative](https://cheatingdaddy.com/alternatives/cluely)**, **[Final Round AI alternative](https://cheatingdaddy.com/alternatives/final-round-ai)**, **[Interview Coder alternative](https://cheatingdaddy.com/alternatives/interview-coder)**, **[Parakeet AI alternative](https://cheatingdaddy.com/alternatives/parakeet-ai)** or **[LockedIn AI alternative](https://cheatingdaddy.com/alternatives/lockedin-ai)**? That's what Cheating Daddy is. See the [full comparison](https://cheatingdaddy.com/compare) and [what each tool costs](https://cheatingdaddy.com/pricing-compared).
 
-## Pricing
-
-| Plan | Price | What you get |
-|---|---|---|
-| **Free** | $0, forever | The full open-source app. Run it locally with no API key, or bring your own Gemini or Groq API key and pay your provider directly. |
-| **Hour packs** | Pay per hour | No API key needed, top AI models, an in-depth interview report; hours never expire, no subscription |
-| **Lifetime** | Pay once | Same as hour packs, with 60 hours every month (fair use) |
-
-See current prices at [cheatingdaddy.com](https://cheatingdaddy.com/#pricing).
-
 ## Getting started
 
-1. [Download the app](https://cheatingdaddy.com/download) for macOS or Windows.
-2. Sign in to Cheating Daddy Cloud, paste a free API key from [Google AI Studio](https://aistudio.google.com/apikey) ([guide](https://cheatingdaddy.com/help/api-key)), or turn on [local mode](https://cheatingdaddy.com/help/local-mode). Full walkthrough: [setup guide](https://cheatingdaddy.com/help/setup).
+1. Build from source.
+2. Choose a custom provider, Gemini or a local model.
 3. Pick a profile and add any context, like your resume or the job description.
 4. Start a session before your call. Answers appear in the overlay as questions are asked.
 
@@ -122,7 +122,7 @@ You can change any shortcut in settings.
 ## FAQ
 
 **Is Cheating Daddy free?**
-Yes. The app is 100% free and open source. You can use it with your own API key and pay only your AI provider. Cheating Daddy Cloud is an optional paid tier that handles the AI for you.
+Yes. The app is 100% free and open source. You can use it with your own API key and pay only your AI provider.
 
 **Is it open source?**
 Yes, the code is in this repository.
@@ -148,7 +148,7 @@ Join the [Discord](https://discord.gg/By8HjKQm5G) or [open an issue](https://git
 ## Build from source
 
 ```bash
-git clone https://github.com/sohzm/cheating-daddy.git
+git clone -b feat/direct-providers https://github.com/JoeSlain/cheating-daddy.git
 cd cheating-daddy
 npm install
 npm start
