@@ -440,7 +440,7 @@ async function initializeLocalSession(model, whisperModel, profile, customPrompt
         llamaCacheSnapshot = getDirectoryEntries(path.join(getModelsDirectory(), 'llama'));
         currentSystemPrompt = getSystemPrompt(profile, customPrompt, false);
         requestProvider = provider?.subscription
-            ? require('./subscription').subscription(provider.subscription)
+            ? require('./subscription').subscription(provider.subscription, provider.model)
             : provider ? createProvider(provider) : null;
         llamaModel = provider?.subscription || provider?.model || model;
 

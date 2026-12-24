@@ -4,8 +4,10 @@ const { subscription } = require('../src/utils/subscription');
 
 for (const [kind, binary] of Object.entries({ chatgpt: 'codex', claude: 'claude', gemini: 'agy' })) {
     test(kind + ' uses stdin and returns the final reply', async () => {
-        const session = subscription(kind, (cmd, args, options, done) => {
+        const session = subscription(kind, 'selected-model', (cmd, args, options, done) => {
             assert.equal(cmd, binary);
+            assert.equal(args[args.indexOf('--model') + 1], 'selected-model');
+            if (kind === 'chatgpt') assert.equal(args.at(-1), '-');
             assert.ok(!args.join(' ').includes('private prompt'));
             assert.ok(!Object.keys(options.env).some(key => key.includes('API_KEY')));
             return { stdin: { on() {}, end(input) {
@@ -23,7 +25,7 @@ for (const [kind, binary] of Object.entries({ chatgpt: 'codex', claude: 'claude'
 
 test('rejects unknown binaries and hides CLI error output', async () => {
     assert.throws(() => subscription('other'), /Unknown/);
-    const session = subscription('chatgpt', (_, args, options, done) => {
+    const session = subscription('chatgpt', '', (_, args, options, done) => {
         done(new Error('private data'));
         return {};
     });

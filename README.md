@@ -4,13 +4,13 @@ No Cheating Daddy account is required. Build this branch from source using the c
 
 ### Use a subscription
 
-Choose **Subscriptions, custom provider or local AI**, expand **Language model**, and select your signed-in CLI. Run the corresponding login command in a terminal if needed.
+Choose **Subscriptions, custom provider or local AI**, expand **Language model**, and select your signed-in CLI. Choose **Subscription model** to change models. The app remembers the last provider and each provider’s model independently. Model suggestions are built in and availability depends on your plan. Run the corresponding login command in a terminal if needed.
 
 | Choice | Login |
 | --- | --- |
 | ChatGPT | `codex login` with ChatGPT |
 | Claude | `claude auth login` with a Claude plan |
-| Gemini | `agy login` with Google (requires `gemini-4-neon-low` in `agy models`) |
+| Gemini | `agy login` with Google (see available models in `agy models`) |
 
 The CLI must be available on PATH. Local Whisper downloads on first use. Each request sends the prompt, recent conversation and transcribed speech to the selected CLI. Replies appear when complete. CLI settings, retention, plan limits and possible overage charges apply. Screenshots require a vision-capable API or local model.
 

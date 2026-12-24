@@ -9,12 +9,16 @@ const commands = new Map([
     ['claude', ['claude', '-p', '--restricted', '--tools', '', '--strict-mcp-config',
         '--no-session-persistence', '--disable-slash-commands']],
     ['gemini', ['agy', '--input-format', 'stream-json', '--output-format', 'stream-json',
-        '--sandbox', '--mode', 'plan', '--disable-slash-commands', '--model', 'gemini-4-neon-low']],
+        '--sandbox', '--mode', 'plan', '--disable-slash-commands']],
 ]);
 
-function subscription(kind, run = execFile) {
+function subscription(kind, model = '', run = execFile) {
     if (!commands.has(kind)) throw new Error('Unknown subscription');
     const [command, ...args] = commands.get(kind);
+    if (model) {
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/.test(model)) throw new Error('Invalid model ID');
+        args.splice(kind === 'chatgpt' ? args.length - 1 : args.length, 0, '--model', model);
+    }
     const controller = new AbortController();
 
     async function answer(messages) {

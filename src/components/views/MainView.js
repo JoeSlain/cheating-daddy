@@ -1,5 +1,16 @@
 import { html, css, LitElement } from '../../assets/lit-core-2.7.4.min.js';
 
+const PROVIDER_MODELS = {
+    chatgpt: ['', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol',
+        'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'],
+    claude: ['', 'opus', 'sonnet', 'haiku'],
+    gemini: ['gemini-4-neon-low', 'gemini-4-neon-medium', 'gemini-4-neon-high', 'gemini-4-neon-xhigh',
+        'gemini-4-carbon-low', 'gemini-4-carbon-medium', 'gemini-4-carbon-high',
+        'gemini-helium-low', 'gemini-helium-medium', 'gemini-helium-high', 'gemini-helium-xhigh',
+        'gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh'],
+    cerebras: ['gpt-oss-120b', 'inkling-2-small', 'qwen-3.8-27b'],
+};
+
 const LOCAL_LLM_PRESETS = [
     { value: 'unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M', label: 'Qwen 3.5 0.8B Q4 — 0.74 GB · Fastest' },
     { value: 'unsloth/Qwen3.5-0.8B-GGUF:Q8_0', label: 'Qwen 3.5 0.8B Q8 — 1.02 GB' },
@@ -708,6 +719,7 @@ export class MainView extends LitElement {
         _whisperModel: { state: true },
         _showLocalHelp: { state: true },
         _external: { state: true },
+        _models: { state: true },
     };
 
     constructor() {
@@ -741,6 +753,7 @@ export class MainView extends LitElement {
         this._mouseY = -1;
 
         this.boundKeydownHandler = this._handleKeydown.bind(this);
+        this._models = {};
         this._loadFromStorage();
     }
 
@@ -752,6 +765,8 @@ export class MainView extends LitElement {
                 cheatingDaddy.storage.getCredentials().catch(() => ({})),
             ]);
 
+            this._external = prefs.lastProvider || '';
+            this._models = prefs.providerModels || {};
             const storedMode = prefs.providerMode || 'byok';
             this._mode = storedMode === 'cloud' ? 'byok' : storedMode;
 
@@ -910,6 +925,15 @@ export class MainView extends LitElement {
 
     // ── Persistence ──
 
+    _selectedModel() {
+        return this._models[this._external] ?? PROVIDER_MODELS[this._external]?.[0] ?? '';
+    }
+
+    _saveModel(model) {
+        this._models = { ...this._models, [this._external]: model };
+        return cheatingDaddy.storage.updatePreference('providerModels', this._models);
+    }
+
     async _saveMode(mode) {
         this._mode = mode;
         this._keyError = false;
@@ -1028,7 +1052,7 @@ export class MainView extends LitElement {
                 return;
             }
             if (this._external !== 'api') {
-                this.onStart({ subscription: this._external });
+                this.onStart({ subscription: this._external, model: this._selectedModel() });
                 return;
             }
             const form = this.shadowRoot.querySelector('#provider');
@@ -1258,14 +1282,17 @@ export class MainView extends LitElement {
                 <summary class="config-summary">
                     <span class="config-summary-text">
                         <span class="config-summary-title">Language model</span>
-                        <span class="config-summary-description">${this._external || 'Local GGUF model'}</span>
+                        <span class="config-summary-description">${this._selectedModel() || this._external || 'Local GGUF model'}</span>
                     </span>
                     ${this._renderConfigChevron()}
                 </summary>
                 <div class="config-content">
                     <div class="form-group">
                         <select aria-label="Language model provider" .value=${this._external || ''}
-                            @change=${e => this._external = e.target.value}>
+                            @change=${e => {
+                                this._external = e.target.value;
+                                return cheatingDaddy.storage.updatePreference('lastProvider', this._external);
+                            }}>
                             <option value="">Local GGUF</option>
                             <option value="chatgpt">ChatGPT via Codex</option>
                             <option value="claude">Claude via Claude Code</option>
@@ -1276,7 +1303,8 @@ export class MainView extends LitElement {
                         ${this._external === 'cerebras' ? html`
                             <form id="cerebras" autocomplete="off" @submit=${e => e.preventDefault()}>
                                 <label class="form-label">Cerebras model
-                                    <input required name="model" list="cerebras-models" value="gpt-oss-120b">
+                                    <input required name="model" list="cerebras-models" .value=${this._selectedModel()}
+                                        @input=${e => this._saveModel(e.target.value)}>
                                 </label>
                                 <datalist id="cerebras-models">
                                     <option value="gpt-oss-120b"></option>
@@ -1289,6 +1317,15 @@ export class MainView extends LitElement {
                                 <div class="form-hint">Prompts and local Whisper transcripts go to Cerebras. Text only. API rates apply.</div>
                             </form>
                         ` : this._external && this._external !== 'api' ? html`
+                            <label class="form-label">Subscription model</label>
+                            <select aria-label="Subscription model" @change=${e => this._saveModel(e.target.value)}>
+                                ${PROVIDER_MODELS[this._external].map(model => html`
+                                    <option value=${model} .selected=${model === this._selectedModel()}>
+                                        ${model || 'CLI default'}
+                                    </option>
+                                `)}
+                            </select>
+                            <div class="form-hint">Saved automatically for this account type. Availability depends on your plan.</div>
                             <div class="form-hint">Uses your signed-in CLI. Prompts and speech transcripts go to the provider.
                                 Plan limits apply. Screenshots are unavailable.</div>
                         ` : this._external === 'api' ? html`
