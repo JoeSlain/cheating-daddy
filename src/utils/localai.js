@@ -14,6 +14,8 @@ const {
 } = require('./native-ai-runtime');
 
 let llamaProcess = null;
+const { createProvider } = require('./provider');
+let requestProvider = null;
 let llamaBaseUrl = null;
 let llamaModel = null;
 let whisperProcess = null;
@@ -212,11 +214,17 @@ async function readStreamingResponse(response, onText) {
 }
 
 async function requestLlama(messages, onText) {
-    if (!llamaBaseUrl) {
+    if (!requestProvider && !llamaBaseUrl) {
         throw new Error('Llama server is not running');
     }
 
-    const response = await fetch(`${llamaBaseUrl}/v1/chat/completions`, {
+    if (requestProvider?.answer) {
+        const text = await requestProvider.answer(messages);
+        onText(text);
+        return text;
+    }
+
+    const response = requestProvider ? await requestProvider(messages) : await fetch(`${llamaBaseUrl}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -231,8 +239,7 @@ async function requestLlama(messages, onText) {
     });
 
     if (!response.ok || !response.body) {
-        const errorText = await response.text();
-        throw new Error(`Llama server returned HTTP ${response.status}: ${errorText}`);
+        throw new Error(`Language model returned HTTP ${response.status}`);
     }
 
     return readStreamingResponse(response, onText);
@@ -330,8 +337,8 @@ async function prepareNativeFiles(llamaModelReference, whisperModel, signal) {
         sendDownloadProgress(label, progress);
     };
 
-    sendDownloadProgress('Checking Llama runner');
-    const llamaBinaryPath = await ensureNativeBinary('llama', binaryProgress('Llama runner'), signal);
+    if (!requestProvider) sendDownloadProgress('Checking Llama runner');
+    const llamaBinaryPath = requestProvider ? null : await ensureNativeBinary('llama', binaryProgress('Llama runner'), signal);
 
     sendDownloadProgress('Checking Whisper runner');
     const whisperBinaryPath = await ensureNativeBinary('whisper', binaryProgress('Whisper runner'), signal);
@@ -345,6 +352,7 @@ async function prepareNativeFiles(llamaModelReference, whisperModel, signal) {
         sendToRenderer('whisper-downloading', false);
     }
 
+    if (requestProvider) return { whisperBinaryPath, whisperModelPath };
     sendDownloadProgress('Checking language model');
     const llamaFiles = await ensureLlamaModel(llamaModelReference, binaryProgress('Language model'), binaryProgress('Vision model'), signal);
     return {
@@ -365,7 +373,7 @@ function validatePreparedNativeFiles(nativeFiles) {
         ['Vision model', nativeFiles.projectorPath],
     ];
 
-    for (const [label, filePath] of requiredFiles) {
+    for (const [label, filePath] of requiredFiles.filter(([label]) => !requestProvider || label.startsWith('Whisper'))) {
         if (!filePath || !fs.existsSync(filePath)) {
             throw new Error(`${label} path is invalid: ${filePath}`);
         }
@@ -422,7 +430,7 @@ async function startLlamaServer(executablePath, modelPath, projectorPath) {
     await waitForServer(`${llamaBaseUrl}/health`, llamaProcess, 30 * 60 * 1000);
 }
 
-async function initializeLocalSession(model, whisperModel, profile, customPrompt) {
+async function initializeLocalSession(model, whisperModel, profile, customPrompt, provider) {
     console.log('[LocalAI] Initializing native local session:', { model, whisperModel, profile });
     sendToRenderer('session-initializing', true);
 
@@ -431,7 +439,10 @@ async function initializeLocalSession(model, whisperModel, profile, customPrompt
         initializationController = new AbortController();
         llamaCacheSnapshot = getDirectoryEntries(path.join(getModelsDirectory(), 'llama'));
         currentSystemPrompt = getSystemPrompt(profile, customPrompt, false);
-        llamaModel = model;
+        requestProvider = provider?.subscription
+            ? require('./subscription').subscription(provider.subscription, provider.model)
+            : provider ? createProvider(provider) : null;
+        llamaModel = provider?.subscription || provider?.model || model;
 
         const nativeFiles = await prepareNativeFiles(model, whisperModel, initializationController.signal);
         validatePreparedNativeFiles(nativeFiles);
@@ -440,9 +451,11 @@ async function initializeLocalSession(model, whisperModel, profile, customPrompt
         sendDownloadProgress('Starting Whisper');
         await startWhisperServer(nativeFiles.whisperBinaryPath, nativeFiles.whisperModelPath);
 
-        sendToRenderer('update-status', 'Loading local language model...');
-        sendDownloadProgress('Loading language model');
-        await startLlamaServer(nativeFiles.llamaBinaryPath, nativeFiles.llamaModelPath, nativeFiles.projectorPath);
+        if (!requestProvider) {
+            sendToRenderer('update-status', 'Loading local language model...');
+            sendDownloadProgress('Loading language model');
+            await startLlamaServer(nativeFiles.llamaBinaryPath, nativeFiles.llamaModelPath, nativeFiles.projectorPath);
+        }
 
         isSpeaking = false;
         speechBuffers = [];
@@ -494,6 +507,8 @@ function closeLocalSession() {
     stopNativeServer(whisperProcess);
     llamaProcess = null;
     whisperProcess = null;
+    requestProvider?.close?.();
+    requestProvider = null;
     llamaBaseUrl = null;
     whisperBaseUrl = null;
     llamaModel = null;
@@ -526,7 +541,7 @@ function isLocalSessionActive() {
 }
 
 async function sendLocalText(text) {
-    if (!isLocalActive || !llamaProcess) {
+    if (!isLocalActive || (!requestProvider && !llamaProcess)) {
         return { success: false, error: 'No active local session' };
     }
 
@@ -539,8 +554,14 @@ async function sendLocalText(text) {
 }
 
 async function sendLocalImage(base64Data, prompt) {
-    if (!isLocalActive || !llamaProcess) {
+    if (!isLocalActive || (!requestProvider && !llamaProcess)) {
         return { success: false, error: 'No active local session' };
+    }
+
+    if (requestProvider?.answer || requestProvider?.textOnly) {
+        const error = 'Screenshots require a vision API or a local vision model.';
+        sendToRenderer('update-status', error);
+        return { success: false, error };
     }
 
     const userMessage = {
