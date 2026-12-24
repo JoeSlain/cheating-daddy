@@ -1020,6 +1020,10 @@ export class MainView extends LitElement {
         }
 
         if (this._mode === 'local' && this._external) {
+            if (this._external !== 'api') {
+                this.onStart({ subscription: this._external });
+                return;
+            }
             const form = this.shadowRoot.querySelector('#provider');
             const field = form.elements.baseUrl;
             field.setCustomValidity('');
@@ -1234,7 +1238,7 @@ export class MainView extends LitElement {
 
 
             <div class="mode-links">
-                <button class="mode-link" @click=${() => this._saveMode('local')}>Custom provider or local AI</button>
+                <button class="mode-link" @click=${() => this._saveMode('local')}>Subscriptions, custom provider or local AI</button>
             </div>
         `;
     }
@@ -1247,18 +1251,24 @@ export class MainView extends LitElement {
                 <summary class="config-summary">
                     <span class="config-summary-text">
                         <span class="config-summary-title">Language model</span>
-                        <span class="config-summary-description">${this._external ? 'OpenAI-compatible API' : 'Local GGUF model'}</span>
+                        <span class="config-summary-description">${this._external || 'Local GGUF model'}</span>
                     </span>
                     ${this._renderConfigChevron()}
                 </summary>
                 <div class="config-content">
                     <div class="form-group">
-                        <label class="form-label">
-                            <input type="checkbox" .checked=${!!this._external}
-                                @change=${e => this._external = e.target.checked}>
-                            Use an OpenAI-compatible provider
-                        </label>
-                        ${this._external ? html`
+                        <select aria-label="Language model provider" .value=${this._external || ''}
+                            @change=${e => this._external = e.target.value}>
+                            <option value="">Local GGUF</option>
+                            <option value="chatgpt">ChatGPT via Codex</option>
+                            <option value="claude">Claude via Claude Code</option>
+                            <option value="gemini">Gemini via Antigravity</option>
+                            <option value="api">OpenAI-compatible API</option>
+                        </select>
+                        ${this._external && this._external !== 'api' ? html`
+                            <div class="form-hint">Uses your signed-in CLI. Prompts and speech transcripts go to the provider.
+                                Plan limits apply. Screenshots are unavailable.</div>
+                        ` : this._external === 'api' ? html`
                             <form id="provider" autocomplete="off">
                                 <label class="form-label">API base URL
                                     <input required type="url" name="baseUrl" placeholder="https://api.openai.com/v1"
@@ -1351,7 +1361,7 @@ export class MainView extends LitElement {
                     this._mode === 'local'
                         ? html`
                               <div class="title-row">
-                                  <div class="page-title">Cheating Daddy <span class="mode-suffix">Custom / Local AI</span></div>
+                                  <div class="page-title">Cheating Daddy <span class="mode-suffix">Subscriptions / Local AI</span></div>
                                   <button class="help-btn" @click=${this._openLocalHelp} aria-label="Open Local AI help">${helpIcon}</button>
                               </div>
                           `

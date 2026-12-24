@@ -218,6 +218,12 @@ async function requestLlama(messages, onText) {
         throw new Error('Llama server is not running');
     }
 
+    if (requestProvider?.answer) {
+        const text = await requestProvider.answer(messages);
+        onText(text);
+        return text;
+    }
+
     const response = requestProvider ? await requestProvider(messages) : await fetch(`${llamaBaseUrl}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -433,8 +439,10 @@ async function initializeLocalSession(model, whisperModel, profile, customPrompt
         initializationController = new AbortController();
         llamaCacheSnapshot = getDirectoryEntries(path.join(getModelsDirectory(), 'llama'));
         currentSystemPrompt = getSystemPrompt(profile, customPrompt, false);
-        requestProvider = provider ? createProvider(provider) : null;
-        llamaModel = provider?.model || model;
+        requestProvider = provider?.subscription
+            ? require('./subscription').subscription(provider.subscription)
+            : provider ? createProvider(provider) : null;
+        llamaModel = provider?.subscription || provider?.model || model;
 
         const nativeFiles = await prepareNativeFiles(model, whisperModel, initializationController.signal);
         validatePreparedNativeFiles(nativeFiles);
@@ -499,6 +507,7 @@ function closeLocalSession() {
     stopNativeServer(whisperProcess);
     llamaProcess = null;
     whisperProcess = null;
+    requestProvider?.close?.();
     requestProvider = null;
     llamaBaseUrl = null;
     whisperBaseUrl = null;
@@ -547,6 +556,12 @@ async function sendLocalText(text) {
 async function sendLocalImage(base64Data, prompt) {
     if (!isLocalActive || (!requestProvider && !llamaProcess)) {
         return { success: false, error: 'No active local session' };
+    }
+
+    if (requestProvider?.answer) {
+        const error = 'Screenshots require a vision API or a local vision model.';
+        sendToRenderer('update-status', error);
+        return { success: false, error };
     }
 
     const userMessage = {

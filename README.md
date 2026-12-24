@@ -2,8 +2,22 @@
 
 No Cheating Daddy account is required. Build this branch from source using the commands below. Upstream downloads do not include these changes.
 
-1. Choose **Custom provider or local AI** and expand **Language model**.
-2. Enable **Use an OpenAI-compatible provider**. Enter the API base URL including any version prefix, the exact model ID and an optional bearer key. The app appends `/chat/completions`. Settings for this form are temporary.
+### Use a subscription
+
+Choose **Subscriptions, custom provider or local AI**, expand **Language model**, and select your signed-in CLI. Run the corresponding login command in a terminal if needed.
+
+| Choice | Login |
+| --- | --- |
+| ChatGPT | `codex login` with ChatGPT |
+| Claude | `claude auth login` with a Claude plan |
+| Gemini | `agy login` with Google (requires `gemini-4-neon-low` in `agy models`) |
+
+The CLI must be available on PATH. Local Whisper downloads on first use. Each request sends the prompt, recent conversation and transcribed speech to the selected CLI. Replies appear when complete. CLI settings, retention, plan limits and possible overage charges apply. Screenshots require a vision-capable API or local model.
+
+### Use a custom API
+
+1. Choose **Subscriptions, custom provider or local AI** and expand **Language model**.
+2. Select **OpenAI-compatible API**. Enter the API base URL including any version prefix, the exact model ID and an optional bearer key. The app appends `/chat/completions`. Settings for this form are temporary.
 3. Choose a Whisper model and start. Whisper runs locally and downloads on first use. The provider receives transcripts, conversation context and any submitted screenshots. Screenshots require a vision model.
 
 Use HTTPS or a loopback URL such as `http://localhost:11434/v1`. Providers with a different protocol require a compatible gateway supporting streaming Chat Completions.
