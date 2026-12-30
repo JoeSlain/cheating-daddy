@@ -1,5 +1,16 @@
 import { html, css, LitElement } from '../../assets/lit-core-2.7.4.min.js';
 
+const PROVIDER_MODELS = {
+    chatgpt: ['', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol',
+        'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'],
+    claude: ['', 'opus', 'sonnet', 'haiku'],
+    gemini: ['gemini-4-neon-low', 'gemini-4-neon-medium', 'gemini-4-neon-high', 'gemini-4-neon-xhigh',
+        'gemini-4-carbon-low', 'gemini-4-carbon-medium', 'gemini-4-carbon-high',
+        'gemini-helium-low', 'gemini-helium-medium', 'gemini-helium-high', 'gemini-helium-xhigh',
+        'gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh'],
+    cerebras: ['gpt-oss-120b', 'inkling-2-small', 'qwen-3.8-27b'],
+};
+
 const LOCAL_LLM_PRESETS = [
     { value: 'unsloth/Qwen3.5-0.8B-GGUF:Q4_K_M', label: 'Qwen 3.5 0.8B Q4 — 0.74 GB · Fastest' },
     { value: 'unsloth/Qwen3.5-0.8B-GGUF:Q8_0', label: 'Qwen 3.5 0.8B Q8 — 1.02 GB' },
@@ -694,7 +705,6 @@ export class MainView extends LitElement {
         onCancelDownload: { type: Function },
         // Internal state
         _mode: { state: true },
-        _token: { state: true },
         _geminiKey: { state: true },
         _groqKey: { state: true },
         _openaiKey: { state: true },
@@ -702,13 +712,14 @@ export class MainView extends LitElement {
         _groqModel: { state: true },
         _groqImageModel: { state: true },
         _disableGroqThinking: { state: true },
-        _tokenError: { state: true },
         _keyError: { state: true },
         // Local AI state
         _localLlmModel: { state: true },
         _useCustomLocalLlmModel: { state: true },
         _whisperModel: { state: true },
         _showLocalHelp: { state: true },
+        _external: { state: true },
+        _models: { state: true },
     };
 
     constructor() {
@@ -723,7 +734,6 @@ export class MainView extends LitElement {
         this.onCancelDownload = () => {};
 
         this._mode = 'byok';
-        this._token = '';
         this._geminiKey = '';
         this._groqKey = '';
         this._openaiKey = '';
@@ -731,7 +741,6 @@ export class MainView extends LitElement {
         this._groqModel = 'qwen/qwen3.6-27b';
         this._groqImageModel = 'qwen/qwen3.6-27b';
         this._disableGroqThinking = true;
-        this._tokenError = false;
         this._keyError = false;
         this._showLocalHelp = false;
         this._localLlmModel = 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M';
@@ -744,6 +753,7 @@ export class MainView extends LitElement {
         this._mouseY = -1;
 
         this.boundKeydownHandler = this._handleKeydown.bind(this);
+        this._models = {};
         this._loadFromStorage();
     }
 
@@ -755,6 +765,8 @@ export class MainView extends LitElement {
                 cheatingDaddy.storage.getCredentials().catch(() => ({})),
             ]);
 
+            this._external = prefs.lastProvider || '';
+            this._models = prefs.providerModels || {};
             const storedMode = prefs.providerMode || 'byok';
             this._mode = storedMode === 'cloud' ? 'byok' : storedMode;
 
@@ -763,7 +775,6 @@ export class MainView extends LitElement {
             }
 
             // Load keys
-            this._token = creds.cloudToken || '';
             this._geminiKey = (await cheatingDaddy.storage.getApiKey().catch(() => '')) || '';
             this._groqKey = (await cheatingDaddy.storage.getGroqApiKey().catch(() => '')) || '';
             this._openaiKey = creds.openaiKey || '';
@@ -914,21 +925,19 @@ export class MainView extends LitElement {
 
     // ── Persistence ──
 
-    async _saveMode(mode) {
-        this._mode = mode;
-        this._tokenError = false;
-        this._keyError = false;
-        await cheatingDaddy.storage.updatePreference('providerMode', mode);
-        this.requestUpdate();
+    _selectedModel() {
+        return this._models[this._external] ?? PROVIDER_MODELS[this._external]?.[0] ?? '';
     }
 
-    async _saveToken(val) {
-        this._token = val;
-        this._tokenError = false;
-        try {
-            const creds = await cheatingDaddy.storage.getCredentials().catch(() => ({}));
-            await cheatingDaddy.storage.setCredentials({ ...creds, cloudToken: val });
-        } catch (e) {}
+    _saveModel(model) {
+        this._models = { ...this._models, [this._external]: model };
+        return cheatingDaddy.storage.updatePreference('providerModels', this._models);
+    }
+
+    async _saveMode(mode) {
+        this._mode = mode;
+        this._keyError = false;
+        await cheatingDaddy.storage.updatePreference('providerMode', mode);
         this.requestUpdate();
     }
 
@@ -1029,11 +1038,39 @@ export class MainView extends LitElement {
                 return;
             }
         } else if (this._mode === 'local') {
-            if (!this._localLlmModel.trim()) {
+            if (!this._external && !this._localLlmModel.trim()) {
                 return;
             }
         }
 
+        if (this._mode === 'local' && this._external) {
+            if (this._external === 'cerebras') {
+                const form = this.shadowRoot.querySelector('#cerebras');
+                if (!form.checkValidity()) form.closest('details').open = true;
+                if (!form.reportValidity()) return;
+                this.onStart({ cerebras: true, ...Object.fromEntries(new FormData(form)) });
+                return;
+            }
+            if (this._external !== 'api') {
+                this.onStart({ subscription: this._external, model: this._selectedModel() });
+                return;
+            }
+            const form = this.shadowRoot.querySelector('#provider');
+            const field = form.elements.baseUrl;
+            field.setCustomValidity('');
+            if (field.validity.valid) {
+                const url = new URL(field.value);
+                const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+                if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
+                    url.username || url.password || url.search || url.hash) {
+                    field.setCustomValidity('Use HTTPS or localhost without credentials, query or fragment.');
+                }
+            }
+            if (!form.checkValidity()) form.closest('details').open = true;
+            if (!form.reportValidity()) return;
+            this.onStart(Object.fromEntries(new FormData(form)));
+            return;
+        }
         this.onStart();
     }
 
@@ -1041,7 +1078,6 @@ export class MainView extends LitElement {
         this._keyError = this._mode !== 'local';
         this.requestUpdate();
         setTimeout(() => {
-            this._tokenError = false;
             this._keyError = false;
             this.requestUpdate();
         }, 2000);
@@ -1142,10 +1178,6 @@ export class MainView extends LitElement {
         `;
     }
 
-    // ── Cloud mode ──
-    // Cloud UI intentionally disabled. Backend cloud wiring is still present in
-    // the codebase, but the renderer no longer exposes this setup path.
-
     // ── BYOK mode ──
 
     _renderConfigChevron() {
@@ -1235,10 +1267,9 @@ export class MainView extends LitElement {
 
             ${this._renderStartButton()} ${this._renderDivider()}
 
-            <!-- Cloud promo intentionally removed from the active UI. -->
 
             <div class="mode-links">
-                <button class="mode-link" @click=${() => this._saveMode('local')}>Use local AI</button>
+                <button class="mode-link" @click=${() => this._saveMode('local')}>Subscriptions, custom provider or local AI</button>
             </div>
         `;
     }
@@ -1251,12 +1282,67 @@ export class MainView extends LitElement {
                 <summary class="config-summary">
                     <span class="config-summary-text">
                         <span class="config-summary-title">Language model</span>
-                        <span class="config-summary-description">Local GGUF model</span>
+                        <span class="config-summary-description">${this._selectedModel() || this._external || 'Local GGUF model'}</span>
                     </span>
                     ${this._renderConfigChevron()}
                 </summary>
                 <div class="config-content">
                     <div class="form-group">
+                        <select aria-label="Language model provider" .value=${this._external || ''}
+                            @change=${e => {
+                                this._external = e.target.value;
+                                return cheatingDaddy.storage.updatePreference('lastProvider', this._external);
+                            }}>
+                            <option value="">Local GGUF</option>
+                            <option value="chatgpt">ChatGPT via Codex</option>
+                            <option value="claude">Claude via Claude Code</option>
+                            <option value="gemini">Gemini via Antigravity</option>
+                            <option value="cerebras">Cerebras API</option>
+                            <option value="api">OpenAI-compatible API</option>
+                        </select>
+                        ${this._external === 'cerebras' ? html`
+                            <form id="cerebras" autocomplete="off" @submit=${e => e.preventDefault()}>
+                                <label class="form-label">Cerebras model
+                                    <input required name="model" list="cerebras-models" .value=${this._selectedModel()}
+                                        @input=${e => this._saveModel(e.target.value)}>
+                                </label>
+                                <datalist id="cerebras-models">
+                                    <option value="gpt-oss-120b"></option>
+                                    <option value="inkling-2-small"></option>
+                                    <option value="qwen-3.8-27b"></option>
+                                </datalist>
+                                <label class="form-label">Cerebras API key (session only)
+                                    <input required type="password" name="key" autocomplete="off">
+                                </label>
+                                <div class="form-hint">Prompts and local Whisper transcripts go to Cerebras. Text only. API rates apply.</div>
+                            </form>
+                        ` : this._external && this._external !== 'api' ? html`
+                            <label class="form-label">Subscription model</label>
+                            <select aria-label="Subscription model" @change=${e => this._saveModel(e.target.value)}>
+                                ${PROVIDER_MODELS[this._external].map(model => html`
+                                    <option value=${model} .selected=${model === this._selectedModel()}>
+                                        ${model || 'CLI default'}
+                                    </option>
+                                `)}
+                            </select>
+                            <div class="form-hint">Saved automatically for this account type. Availability depends on your plan.</div>
+                            <div class="form-hint">Uses your signed-in CLI. Prompts and speech transcripts go to the provider.
+                                Plan limits apply. Screenshots are unavailable.</div>
+                        ` : this._external === 'api' ? html`
+                            <form id="provider" autocomplete="off">
+                                <label class="form-label">API base URL
+                                    <input required type="url" name="baseUrl" placeholder="https://api.openai.com/v1"
+                                        @input=${e => e.target.form.elements.key.value = ''}>
+                                </label>
+                                <label class="form-label">Model ID
+                                    <input required name="model" placeholder="Model ID">
+                                </label>
+                                <label class="form-label">API key (optional, session only)
+                                    <input type="password" name="key" autocomplete="off">
+                                </label>
+                                <div class="form-hint">Transcripts, prompts and captured images go to this endpoint. Use HTTPS or localhost.</div>
+                            </form>
+                        ` : html`
                         <label class="form-label">Model</label>
                         <select
                             .value=${this._useCustomLocalLlmModel ? 'custom' : this._localLlmModel}
@@ -1278,6 +1364,7 @@ export class MainView extends LitElement {
                                 : ''
                         }
                         <div class="form-hint">Sizes include the vision model. Q4 uses less memory; Q8 preserves more quality.</div>
+                        `}
                     </div>
                 </div>
             </details>
@@ -1308,7 +1395,6 @@ export class MainView extends LitElement {
 
             ${this._renderStartButton()} ${this._renderDivider()}
 
-            <!-- Cloud promo intentionally removed from the active UI. -->
 
             <div class="mode-links">
                 <button class="mode-link" @click=${() => this._saveMode('byok')}>Use own API keys</button>
@@ -1335,15 +1421,14 @@ export class MainView extends LitElement {
                     this._mode === 'local'
                         ? html`
                               <div class="title-row">
-                                  <div class="page-title">Cheating Daddy <span class="mode-suffix">Local AI</span></div>
+                                  <div class="page-title">Cheating Daddy <span class="mode-suffix">Subscriptions / Local AI</span></div>
                                   <button class="help-btn" @click=${this._openLocalHelp} aria-label="Open Local AI help">${helpIcon}</button>
                               </div>
                           `
                         : html` <div class="page-title">${html`Cheating Daddy <span class="mode-suffix">BYOK</span>`}</div> `
                 }
-                <div class="page-subtitle">${this._mode === 'byok' ? 'Bring your own API keys' : 'Run models locally on your machine'}</div>
+                <div class="page-subtitle">${this._mode === 'byok' ? 'Bring your own API keys' : 'Local Whisper with a local or custom language model'}</div>
 
-                <!-- Cloud mode render branch intentionally disabled. -->
                 ${this._mode === 'byok' ? this._renderByokMode() : ''} ${this._mode === 'local' ? this._renderLocalMode() : ''}
             </div>
             ${this._mode === 'local' && this._showLocalHelp ? this._renderLocalHelp(closeIcon) : ''}
