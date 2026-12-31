@@ -12,6 +12,7 @@ const {
     stopNativeServer,
     waitForServer,
 } = require('./native-ai-runtime');
+const { loadSpeechModel } = require('./local-speech');
 
 let llamaProcess = null;
 const { createProvider } = require('./provider');
@@ -20,6 +21,7 @@ let llamaBaseUrl = null;
 let llamaModel = null;
 let whisperProcess = null;
 let whisperBaseUrl = null;
+let speechModel = null;
 let localConversationHistory = [];
 let currentSystemPrompt = null;
 let isLocalActive = false;
@@ -133,6 +135,12 @@ function createWavBuffer(pcm16Buffer) {
 }
 
 async function transcribeAudio(pcm16kBuffer) {
+    if (speechModel) {
+        const text = await speechModel.transcribe(pcm16kBuffer);
+        console.log('[LocalAI] Transcription:', text);
+        return text;
+    }
+
     if (!whisperBaseUrl) {
         throw new Error('Whisper server is not running');
     }
@@ -340,16 +348,19 @@ async function prepareNativeFiles(llamaModelReference, whisperModel, signal) {
     if (!requestProvider) sendDownloadProgress('Checking Llama runner');
     const llamaBinaryPath = requestProvider ? null : await ensureNativeBinary('llama', binaryProgress('Llama runner'), signal);
 
-    sendDownloadProgress('Checking Whisper runner');
-    const whisperBinaryPath = await ensureNativeBinary('whisper', binaryProgress('Whisper runner'), signal);
-
+    let whisperBinaryPath;
     let whisperModelPath;
-    sendToRenderer('whisper-downloading', true);
-    try {
-        sendDownloadProgress('Checking Whisper model');
-        whisperModelPath = await ensureWhisperModel(whisperModel, binaryProgress('Whisper model'), signal);
-    } finally {
-        sendToRenderer('whisper-downloading', false);
+    if (!path.isAbsolute(whisperModel)) {
+        sendDownloadProgress('Checking Whisper runner');
+        whisperBinaryPath = await ensureNativeBinary('whisper', binaryProgress('Whisper runner'), signal);
+
+        sendToRenderer('whisper-downloading', true);
+        try {
+            sendDownloadProgress('Checking Whisper model');
+            whisperModelPath = await ensureWhisperModel(whisperModel, binaryProgress('Whisper model'), signal);
+        } finally {
+            sendToRenderer('whisper-downloading', false);
+        }
     }
 
     if (requestProvider) return { whisperBinaryPath, whisperModelPath };
@@ -364,16 +375,20 @@ async function prepareNativeFiles(llamaModelReference, whisperModel, signal) {
     };
 }
 
-function validatePreparedNativeFiles(nativeFiles) {
-    const requiredFiles = [
-        ['Llama runner', nativeFiles.llamaBinaryPath],
-        ['Whisper runner', nativeFiles.whisperBinaryPath],
-        ['Whisper model', nativeFiles.whisperModelPath],
-        ['Language model', nativeFiles.llamaModelPath],
-        ['Vision model', nativeFiles.projectorPath],
-    ];
+function validatePreparedNativeFiles(nativeFiles, whisperModel) {
+    const requiredFiles = [];
+    if (!path.isAbsolute(whisperModel)) {
+        requiredFiles.push(['Whisper runner', nativeFiles.whisperBinaryPath], ['Whisper model', nativeFiles.whisperModelPath]);
+    }
+    if (!requestProvider) {
+        requiredFiles.push(
+            ['Llama runner', nativeFiles.llamaBinaryPath],
+            ['Language model', nativeFiles.llamaModelPath],
+            ['Vision model', nativeFiles.projectorPath]
+        );
+    }
 
-    for (const [label, filePath] of requiredFiles.filter(([label]) => !requestProvider || label.startsWith('Whisper'))) {
+    for (const [label, filePath] of requiredFiles) {
         if (!filePath || !fs.existsSync(filePath)) {
             throw new Error(`${label} path is invalid: ${filePath}`);
         }
@@ -430,26 +445,42 @@ async function startLlamaServer(executablePath, modelPath, projectorPath) {
     await waitForServer(`${llamaBaseUrl}/health`, llamaProcess, 30 * 60 * 1000);
 }
 
-async function initializeLocalSession(model, whisperModel, profile, customPrompt, provider) {
-    console.log('[LocalAI] Initializing native local session:', { model, whisperModel, profile });
+async function initializeLocalSession(model, whisperModel, profile, customPrompt, provider, language = 'en-US') {
+    console.log('[LocalAI] Initializing native local session:', { model, whisperModel, profile, language });
     sendToRenderer('session-initializing', true);
 
     try {
         closeLocalSession();
         initializationController = new AbortController();
+        const { signal } = initializationController;
         llamaCacheSnapshot = getDirectoryEntries(path.join(getModelsDirectory(), 'llama'));
         currentSystemPrompt = getSystemPrompt(profile, customPrompt, false);
+        if (!language.startsWith('en')) {
+            const languageName = new Intl.DisplayNames(['en'], { type: 'language' }).of(language.split('-')[0]);
+            currentSystemPrompt += `\n\nAlways answer in ${languageName}, even though the examples above are in English.`;
+        }
         requestProvider = provider?.subscription
             ? require('./subscription').subscription(provider.subscription, provider.model)
             : provider ? createProvider(provider) : null;
         llamaModel = provider?.subscription || provider?.model || model;
 
-        const nativeFiles = await prepareNativeFiles(model, whisperModel, initializationController.signal);
-        validatePreparedNativeFiles(nativeFiles);
+        const nativeFiles = await prepareNativeFiles(model, whisperModel, signal);
+        validatePreparedNativeFiles(nativeFiles, whisperModel);
 
-        sendToRenderer('update-status', 'Starting Whisper...');
-        sendDownloadProgress('Starting Whisper');
-        await startWhisperServer(nativeFiles.whisperBinaryPath, nativeFiles.whisperModelPath);
+        if (path.isAbsolute(whisperModel)) {
+            sendToRenderer('update-status', 'Loading speech model...');
+            sendDownloadProgress('Loading speech model');
+            const loadedModel = await loadSpeechModel(whisperModel, language);
+            if (signal.aborted) {
+                loadedModel.close();
+                signal.throwIfAborted();
+            }
+            speechModel = loadedModel;
+        } else {
+            sendToRenderer('update-status', 'Starting Whisper...');
+            sendDownloadProgress('Starting Whisper');
+            await startWhisperServer(nativeFiles.whisperBinaryPath, nativeFiles.whisperModelPath);
+        }
 
         if (!requestProvider) {
             sendToRenderer('update-status', 'Loading local language model...');
@@ -507,6 +538,8 @@ function closeLocalSession() {
     stopNativeServer(whisperProcess);
     llamaProcess = null;
     whisperProcess = null;
+    speechModel?.close();
+    speechModel = null;
     requestProvider?.close?.();
     requestProvider = null;
     llamaBaseUrl = null;

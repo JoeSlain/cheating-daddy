@@ -159,7 +159,9 @@ async function initializeLocal(profile = 'interview', provider) {
     const whisperModel = prefs.whisperModel || 'tiny.en';
     const customPrompt = prefs.customPrompt || '';
 
-    const success = await ipcRenderer.invoke('initialize-local', localLlmModel, whisperModel, profile, customPrompt, provider);
+    const language = prefs.selectedLanguage || 'en-US';
+
+    const success = await ipcRenderer.invoke('initialize-local', localLlmModel, whisperModel, profile, customPrompt, provider, language);
     if (success) {
         cheatingDaddy.setStatus(provider ? 'Provider Live' : 'Local AI Live');
         return true;
@@ -1069,6 +1071,7 @@ const cheatingDaddy = {
     initializeGemini,
     initializeLocal,
     cancelLocalInitialization,
+    listLocalSpeechModels: () => ipcRenderer.invoke('list-local-speech-models'),
     startCapture,
     stopCapture,
     sendTextMessage,
