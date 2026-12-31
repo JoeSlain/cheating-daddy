@@ -1060,14 +1060,16 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         return false;
     });
 
-    ipcMain.handle('initialize-local', async (event, localLlmModel, whisperModel, profile, customPrompt, provider) => {
+    ipcMain.handle('initialize-local', async (event, localLlmModel, whisperModel, profile, customPrompt, provider, language) => {
         currentProviderMode = 'local';
-        const success = await getLocalAi().initializeLocalSession(localLlmModel, whisperModel, profile, customPrompt, provider);
+        const success = await getLocalAi().initializeLocalSession(localLlmModel, whisperModel, profile, customPrompt, provider, language);
         if (!success) {
             currentProviderMode = 'byok';
         }
         return success;
     });
+
+    ipcMain.handle('list-local-speech-models', () => require('./local-speech').listLocalSpeechModels());
 
     ipcMain.handle('cancel-local-initialization', async () => {
         const cancelled = await getLocalAi().cancelLocalInitialization();

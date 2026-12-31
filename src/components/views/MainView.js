@@ -717,6 +717,8 @@ export class MainView extends LitElement {
         _localLlmModel: { state: true },
         _useCustomLocalLlmModel: { state: true },
         _whisperModel: { state: true },
+        _speechModels: { state: true },
+        _speechLanguage: { state: true },
         _showLocalHelp: { state: true },
         _external: { state: true },
         _models: { state: true },
@@ -746,6 +748,8 @@ export class MainView extends LitElement {
         this._localLlmModel = 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M';
         this._useCustomLocalLlmModel = false;
         this._whisperModel = 'tiny.en';
+        this._speechModels = [];
+        this._speechLanguage = 'en-US';
 
         this._animId = null;
         this._time = 0;
@@ -787,6 +791,11 @@ export class MainView extends LitElement {
             this._localLlmModel = prefs.localLlmModel || 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M';
             this._useCustomLocalLlmModel = !LOCAL_LLM_PRESETS.some(preset => preset.value === this._localLlmModel);
             this._whisperModel = prefs.whisperModel || 'tiny.en';
+            this._speechLanguage = prefs.selectedLanguage || 'en-US';
+            this._speechModels = await cheatingDaddy.listLocalSpeechModels();
+            if (this._whisperModel.includes('/') && !this._speechModels.some(model => model.path === this._whisperModel)) {
+                this._speechModels = [...this._speechModels, { path: this._whisperModel, label: `Not found: ${this._whisperModel}` }];
+            }
 
             this.requestUpdate();
         } catch (e) {
@@ -1002,6 +1011,14 @@ export class MainView extends LitElement {
 
         this._useCustomLocalLlmModel = false;
         await this._saveLocalLlmModel(value);
+    }
+
+    _speechModelHint() {
+        if (this.whisperDownloading) return 'Downloading model...';
+        if (this._speechModels.some(model => model.path === this._whisperModel)) {
+            return `Transcribes in ${this._speechLanguage}. Change the speech language in Settings.`;
+        }
+        return 'English only. Downloaded automatically on first use.';
     }
 
     async _saveWhisperModel(val) {
@@ -1373,22 +1390,32 @@ export class MainView extends LitElement {
                 <summary class="config-summary">
                     <span class="config-summary-text">
                         <span class="config-summary-title">Transcription</span>
-                        <span class="config-summary-description">Whisper speech-to-text model</span>
+                        <span class="config-summary-description">Speech-to-text model</span>
                     </span>
                     ${this._renderConfigChevron()}
                 </summary>
                 <div class="config-content">
                     <div class="form-group">
                         <div class="whisper-label-row">
-                            <label class="form-label">Whisper Model</label>
+                            <label class="form-label">Speech Model</label>
                             ${this.whisperDownloading ? html`<div class="whisper-spinner"></div>` : ''}
                         </div>
                         <select .value=${this._whisperModel} @change=${e => this._saveWhisperModel(e.target.value)}>
-                            <option value="tiny.en" ?selected=${this._whisperModel === 'tiny.en'}>Tiny English (75 MB, fastest)</option>
-                            <option value="base.en" ?selected=${this._whisperModel === 'base.en'}>Base English (142 MB)</option>
-                            <option value="small.en" ?selected=${this._whisperModel === 'small.en'}>Small English (466 MB, most accurate)</option>
+                            ${this._speechModels.length
+                                ? html`<optgroup label="On this computer, multilingual">
+                                      ${this._speechModels.map(
+                                          model =>
+                                              html`<option value=${model.path} ?selected=${this._whisperModel === model.path}>${model.label}</option>`
+                                      )}
+                                  </optgroup>`
+                                : ''}
+                            <optgroup label="Whisper, English only">
+                                <option value="tiny.en" ?selected=${this._whisperModel === 'tiny.en'}>Tiny English (75 MB, fastest)</option>
+                                <option value="base.en" ?selected=${this._whisperModel === 'base.en'}>Base English (142 MB)</option>
+                                <option value="small.en" ?selected=${this._whisperModel === 'small.en'}>Small English (466 MB, most accurate)</option>
+                            </optgroup>
                         </select>
-                        <div class="form-hint">${this.whisperDownloading ? 'Downloading model...' : 'Downloaded automatically on first use'}</div>
+                        <div class="form-hint">${this._speechModelHint()}</div>
                     </div>
                 </div>
             </details>
@@ -1427,7 +1454,7 @@ export class MainView extends LitElement {
                           `
                         : html` <div class="page-title">${html`Cheating Daddy <span class="mode-suffix">BYOK</span>`}</div> `
                 }
-                <div class="page-subtitle">${this._mode === 'byok' ? 'Bring your own API keys' : 'Local Whisper with a local or custom language model'}</div>
+                <div class="page-subtitle">${this._mode === 'byok' ? 'Bring your own API keys' : 'Local transcription with a local or custom language model'}</div>
 
                 ${this._mode === 'byok' ? this._renderByokMode() : ''} ${this._mode === 'local' ? this._renderLocalMode() : ''}
             </div>
@@ -1473,7 +1500,8 @@ export class MainView extends LitElement {
                         <div class="help-section">
                             <div class="help-section-title">Whisper</div>
                             <div class="help-section-text">
-                                The selected whisper.cpp model is downloaded automatically once and kept in the config directory.
+                                The selected whisper.cpp model is downloaded automatically once and kept in the config directory. Speech models
+                                already installed by Meetingly, Handy or whisper.cpp are listed too, and run in place without a download.
                             </div>
                         </div>
 
